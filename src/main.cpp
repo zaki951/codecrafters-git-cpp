@@ -28,6 +28,7 @@ int init_cmd(std::vector<std::string>) {
         }
 
         std::cout << "Initialized git directory\n";
+        return EXIT_SUCCESS;
     } catch (const std::filesystem::filesystem_error& e) {
         std::cerr << e.what() << '\n';
         return EXIT_FAILURE;
@@ -35,13 +36,13 @@ int init_cmd(std::vector<std::string>) {
 }
 
 
-enum class CatState {
-    PMode,
-    None
-};
 
 
 int cat_file(std::vector<std::string> args) {
+    enum class CatState {
+        PMode,
+        None
+    };
     CatState state = CatState::None;
 
     auto read_state = [&] (std::string_view event) {
@@ -56,7 +57,7 @@ int cat_file(std::vector<std::string> args) {
 
 
     auto cat_blobfile = [](std::string_view file) {
-        Blob b(file);
+        BlobReader b(file);
         return b.print();
     };
 
@@ -75,10 +76,55 @@ int cat_file(std::vector<std::string> args) {
 }
 
 
+int hash_object(std::vector<std::string> args) {
+    enum class HashState {
+        WMode,
+        None
+    };
+    HashState state = HashState::None;
+
+    auto read_state = [&] (std::string_view event) {
+        if (state != HashState::None) {
+            return;
+        } 
+        
+        if (event == "-w") {
+            state = HashState::WMode;
+        }
+    };
+
+
+    auto create_hobject = [](std::string_view file) {
+        BlobWriter b {std::string(file)};
+        if (auto hash = b.write_file(); hash.has_value()) {
+            std::cout << *hash << std::endl;
+            return EXIT_SUCCESS;
+        }
+        return EXIT_FAILURE;
+    };
+
+    for (int i = 0; i < args.size() - 1; ++i) {
+        auto& event = args[i];
+        read_state(event);
+        auto& arg = args[i + 1];
+        if (state == HashState::WMode) {
+            return create_hobject(arg);
+        } else {
+            std::cerr << "Unknown option\n";
+            return EXIT_FAILURE;
+        }
+    }
+
+    return EXIT_FAILURE;
+}
+
+
+
 
 static const std::unordered_map<std::string_view, Commands> Cmds {
     {"init", init_cmd},
-    {"cat-file", cat_file}
+    {"cat-file", cat_file},
+    {"hash-object", hash_object}
 };
 
 
