@@ -9,18 +9,7 @@
 #include <expected>
 #include "error.h"
 #include "crypto.h"
-
-
-
-constexpr std::string_view GIT_OBJECT_PREFIX = ".git/objects/";
-
-enum class BlobError {
-    InflateInit,
-    Parse,
-    Compression,
-    FileOpen
-};
-
+#include "common.h"
 
 
 class BlobReader {
@@ -43,17 +32,17 @@ public :
     }
 
 
-    std::expected<std::string, BlobError> decompress_git_object() {
+    std::expected<std::string, GitObjectError> decompress_git_object() {
         std::vector<char> compressed((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
     
         constexpr size_t BUFF_SIZE = 4096;
-        z_stream strm;
+        z_stream strm {0};
         strm.next_in = reinterpret_cast<Bytef*>(compressed.data());
         strm.avail_in = compressed.size();
 
         // inflateInit2 avec 15+32 permet de gérer gzip/zlib
         if (inflateInit2(&strm, 15 + 32) != Z_OK)
-            return std::unexpected(BlobError::InflateInit);
+            return std::unexpected(GitObjectError::InflateInit);
 
         std::string decompressed;
         std::vector<char> buffer(BUFF_SIZE);
@@ -64,7 +53,7 @@ public :
             strm.avail_out = buffer.size();
             ret = inflate(&strm, Z_NO_FLUSH);
             if (ret != Z_OK && ret != Z_STREAM_END)
-                return std::unexpected(BlobError::Parse);
+                return std::unexpected(GitObjectError::Parse);
 
             decompressed.append(buffer.data(), buffer.size() - strm.avail_out);
         } while (ret != Z_STREAM_END);
@@ -73,7 +62,7 @@ public :
         return decompressed;
     }
 
-    std::expected<std::string_view, BlobError> remove_blob_prefix(std::string_view s) {
+    std::expected<std::string_view, GitObjectError> remove_blob_prefix(std::string_view s) {
         constexpr std::string_view prefix = "blob ";
         if (s.starts_with(prefix)) {
             int i = prefix.size();
@@ -82,11 +71,11 @@ public :
             if (i == s.size() 
                 || i == prefix.size()
                 || s[i++] != 0) {
-                return std::unexpected(BlobError::Parse);
+                return std::unexpected(GitObjectError::Parse);
             }
             return s.substr(i);
         }
-        return std::unexpected(BlobError::Parse);
+        return std::unexpected(GitObjectError::Parse);
     }
     
 
@@ -114,7 +103,7 @@ public :
         }
     }
 
-    std::expected<std::string, BlobError> write_file() {
+    std::expected<std::string, GitObjectError> write_file() {
         std::vector<char> uncompressed((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
         std::string blob_header = "blob " + std::to_string(uncompressed.size()) + '\0';
@@ -136,7 +125,7 @@ public :
         std::ofstream out(filename, std::ios::binary);
         if (!out) {
             std::cerr << "Can't open the output file: " << filename << std::endl;
-            return std::unexpected(BlobError::FileOpen);
+            return std::unexpected(GitObjectError::FileOpen);
         }
 
         if (auto file_content = compress_zlib(blob_file); file_content.has_value()) {
@@ -145,17 +134,17 @@ public :
         } 
         
         std::cerr << "Compression error!" << std::endl;
-        return  std::unexpected(BlobError::Compression);
+        return  std::unexpected(GitObjectError::Compression);
     }
 
     
-    std::expected<std::vector<uint8_t>, BlobError> compress_zlib(const std::vector<uint8_t>& input) {
+    std::expected<std::vector<uint8_t>, GitObjectError> compress_zlib(const std::vector<uint8_t>& input) {
         uLongf compressed_size = compressBound(input.size());
         std::vector<uint8_t> output(compressed_size);
 
         int res = compress2(output.data(), &compressed_size, input.data(), input.size(), Z_BEST_COMPRESSION);
         if (res != Z_OK) {
-            return std::unexpected(BlobError::Compression);
+            return std::unexpected(GitObjectError::Compression);
         }
 
         output.resize(compressed_size);

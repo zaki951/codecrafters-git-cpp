@@ -12,3 +12,13 @@ public:
     static constexpr std::string_view FILE_NOT_FOUND = "file not found"; 
 
 };
+
+
+
+enum class GitObjectError {
+    InflateInit,
+    Parse,
+    Compression,
+    FileOpen
+};
+

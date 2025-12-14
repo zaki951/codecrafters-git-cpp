@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <functional>
 #include "blob.h"
-
+#include "tree.h"
 
 using Commands = std::function<int(std::vector<std::string>)>;
 
@@ -118,13 +118,50 @@ int hash_object(std::vector<std::string> args) {
     return EXIT_FAILURE;
 }
 
+int ls_tree(std::vector<std::string> args) {
+    enum class TreeState {
+        NameOnly,
+        None
+    };
+    TreeState state = TreeState::None;
 
+    auto read_state = [&] (std::string_view event) {
+        if (state != TreeState::None) {
+            return;
+        } 
+        
+        if (event == "--name-only") {
+            state = TreeState::NameOnly;
+        }
+    };
+
+
+    auto lstree = [](std::string_view file) {
+        TreeObject b(file);
+        return b.print();
+    };
+
+    for (int i = 0; i < args.size() - 1; ++i) {
+        auto& event = args[i];
+        read_state(event);
+        auto& arg = args[i + 1];
+        if (state == TreeState::NameOnly) {
+            return lstree(arg);
+        } else {
+            std::cerr << "Unknown option\n";
+            return EXIT_FAILURE;
+        }
+    }
+
+    return EXIT_FAILURE;
+}
 
 
 static const std::unordered_map<std::string_view, Commands> Cmds {
     {"init", init_cmd},
     {"cat-file", cat_file},
-    {"hash-object", hash_object}
+    {"hash-object", hash_object},
+    {"ls-tree", ls_tree}
 };
 
 
