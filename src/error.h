@@ -19,6 +19,8 @@ enum class GitObjectError {
     InflateInit,
     Parse,
     Compression,
-    FileOpen
+    FileOpen,
+    InvalidFileMode,
+    FileHexConversionError
 };
 

@@ -54,6 +54,24 @@ public:
     }
 
 
+    static std::array<std::byte, 20> hex_to_bytes_array(const std::string& hex) {
+
+        if (hex.size() != 40) {
+            throw std::invalid_argument("String len should be even");
+        }
+
+        std::array<std::byte, 20> result;
+
+        for (size_t i = 0; i < result.size(); i ++) {
+            std::byte byte = static_cast<std::byte>(
+                std::stoi(hex.substr(i * 2, 2), nullptr, 16)
+            );
+            result[i] = byte;
+        }
+
+        return result;
+    }
+
 private:
     std::future<std::vector<uint8_t>> output;
 };

@@ -103,6 +103,7 @@ public :
         }
     }
 
+    
     std::expected<std::string, GitObjectError> write_file() {
         std::vector<char> uncompressed((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
@@ -138,7 +139,7 @@ public :
     }
 
     
-    std::expected<std::vector<uint8_t>, GitObjectError> compress_zlib(const std::vector<uint8_t>& input) {
+    static std::expected<std::vector<uint8_t>, GitObjectError> compress_zlib(const std::vector<uint8_t>& input) {
         uLongf compressed_size = compressBound(input.size());
         std::vector<uint8_t> output(compressed_size);
 
@@ -151,7 +152,7 @@ public :
         return output;
     }
 
-    void mkdir_if_not_exit(std::string_view dir) {
+    static void mkdir_if_not_exit(std::string_view dir) {
         namespace fs = std::filesystem;
         fs::path path_dir(dir);
 

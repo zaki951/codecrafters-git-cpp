@@ -13,6 +13,8 @@
 #include "crypto.h"
 #include "common.h"
 #include <cstring>
+#include <filesystem>
+#include <algorithm>
 
 enum class FileMode : uint32_t {
     RegularFile = 0100644,
@@ -21,6 +23,34 @@ enum class FileMode : uint32_t {
     Directory = 040000
 
 };
+
+std::string as_string(FileMode mode) {
+    std::ostringstream oss;
+    oss << std::oct << static_cast<uint32_t>(mode);
+    return oss.str();
+}
+
+
+std::optional<std::string> set_filemode(std::string_view path) {
+    std::filesystem::file_status st = std::filesystem::status(path);
+
+    if (std::filesystem::is_symlink(path)) {
+        return "120000";
+    } else if (std::filesystem::is_directory(path)) {
+        return "40000";
+    } else if(std::filesystem::is_regular_file(path)) {
+        auto perms = st.permissions();
+        if ((perms & std::filesystem::perms::owner_exec) != std::filesystem::perms::none ||
+            (perms & std::filesystem::perms::group_exec) != std::filesystem::perms::none ||
+            (perms & std::filesystem::perms::others_exec) != std::filesystem::perms::none) {
+            return "100755";
+        }
+        return "100644";
+    } else {
+        return std::nullopt;
+    }
+}
+
 
 std::optional<FileMode> get_filemode(std::string_view s)
 {
@@ -94,9 +124,9 @@ struct TreeElement {
     }
 };
 
-class TreeObject {
+class TreeReader {
 public :
-    TreeObject(std::string_view hash) : file (get_file_from_hash(hash).c_str(), std::ios::binary) {    
+    TreeReader(std::string_view hash) : file (get_file_from_hash(hash).c_str(), std::ios::binary) {    
         if (!file) {
             throw FileErr(FileErr::FILE_NOT_FOUND);
         }
@@ -180,4 +210,114 @@ public :
 
 private: 
     std::ifstream file;
+};
+
+
+class TreeWriter {
+public:
+    TreeWriter(std::string path) : path(std::move(path)) {
+
+    }
+
+    bool ignore(const std::filesystem::path& p) {
+        auto name = p.filename().string();
+        return !name.empty() && name[0] == '.';
+    }
+
+    std::expected<std::string, GitObjectError> write_file() {
+        using directory_iterator = std::filesystem::directory_iterator;
+        std::vector<TreeElement> file_content;
+        for (const auto& entry : directory_iterator(path)) {
+            auto p = entry.path();
+            if (ignore(p)) {
+                continue;
+            }
+    
+            if (std::filesystem::is_regular_file(entry)) {
+                BlobWriter b (p.string());
+                if (auto line = write_into(b, p); line.has_value()) {
+                    file_content.push_back(*line);
+                }
+            } else {
+                TreeWriter b (p);
+                if (auto line = write_into(b, p); line.has_value()) {
+                    file_content.push_back(*line);
+                }            
+            }
+        }
+
+        std::sort(file_content.begin(), file_content.end(), [](auto& el1, auto& el2) {
+            return el1.name < el2.name;
+        });
+
+        auto file_content_to_string = [&] {
+            std::string content;
+            for (auto& el : file_content) {
+                std::string s(reinterpret_cast<const char*>(el.sha.data()), el.sha.size());
+                content += as_string(el.mode) + " " + el.name + '\0';
+                content.append(s);
+            }
+
+            return content;
+
+        };
+        return write_dir(file_content_to_string());
+    }
+
+    std::expected<std::string, GitObjectError> write_dir(const std::string& fcontent) {
+        // Todo make this function common with blob filew by making a new File class
+        std::vector<char> uncompressed {fcontent.begin(), fcontent.end()};
+
+        std::string blob_header = "tree " + std::to_string(uncompressed.size()) + '\0';
+
+        std::vector<uint8_t> tree_file;
+        tree_file.reserve(blob_header.size() + uncompressed.size());
+
+        tree_file.insert(tree_file.end(), blob_header.begin(), blob_header.end());
+        tree_file.insert(tree_file.end(), uncompressed.begin(), uncompressed.end());
+
+        crypto::Sha1 sha1(tree_file);
+
+        auto s = sha1.get_data();
+        auto hash = crypto::Sha1::sha1_to_hex(s);
+        auto dir = std::string(GIT_OBJECT_PREFIX) + hash.substr(0, 2);
+        BlobWriter::mkdir_if_not_exit(dir);
+        auto filename = dir + "/"+ hash.substr(2);
+        
+        std::ofstream out(filename, std::ios::binary);
+        if (!out) {
+            std::cerr << "Can't open the output file: " << filename << std::endl;
+            return std::unexpected(GitObjectError::FileOpen);
+        }
+
+        if (auto file_content = BlobWriter::compress_zlib(tree_file); file_content.has_value()) {
+            out.write(reinterpret_cast<const char*>(file_content->data()), file_content->size());
+            return hash;
+        } 
+        
+        std::cerr << "Compression error!" << std::endl;
+        return  std::unexpected(GitObjectError::Compression);
+    }
+
+
+    template <typename Writer, typename Path>
+    std::expected<TreeElement, GitObjectError> write_into(Writer& b, const Path& p) {
+        std::string file_line;
+        if (auto hash = b.write_file(); hash.has_value()) {
+            if (auto mode = set_filemode(p.string()); mode.has_value()) {
+                return TreeElement  {
+                    .mode = *get_filemode(*mode),
+                    .name = p.filename().string(),
+                    .sha = crypto::Sha1::hex_to_bytes_array(*hash)
+                };
+            } else {
+                return std::unexpected(GitObjectError::InvalidFileMode);
+            }
+        } else {
+            return std::unexpected(hash.error());
+        }
+    }
+
+private:
+    std::string path;
 };

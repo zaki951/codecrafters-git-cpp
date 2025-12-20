@@ -137,7 +137,7 @@ int ls_tree(std::vector<std::string> args) {
 
 
     auto lstree = [](std::string_view file) {
-        TreeObject b(file);
+        TreeReader b(file);
         return b.print();
     };
 
@@ -157,11 +157,33 @@ int ls_tree(std::vector<std::string> args) {
 }
 
 
+
+int write_tree(std::vector<std::string> args) {
+    const std::string current_path = ".";
+    auto wtree = [current_path]() {
+        TreeWriter b(current_path);
+        if (auto hash = b.write_file(); hash.has_value()) {
+            std::cout << *hash << std::endl;
+            return EXIT_SUCCESS;
+        }
+        return EXIT_FAILURE;
+    };
+
+    if (!args.empty()) {
+        std::cerr << "Unexpected argument\n";
+        return EXIT_FAILURE;
+    }
+
+    return wtree();
+}
+
+
 static const std::unordered_map<std::string_view, Commands> Cmds {
     {"init", init_cmd},
     {"cat-file", cat_file},
     {"hash-object", hash_object},
-    {"ls-tree", ls_tree}
+    {"ls-tree", ls_tree},
+    {"write-tree", write_tree}
 };
 
 
