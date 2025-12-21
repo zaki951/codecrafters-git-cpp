@@ -6,6 +6,7 @@
 #include <functional>
 #include "blob.h"
 #include "tree.h"
+#include "commit.h"
 
 using Commands = std::function<int(std::vector<std::string>)>;
 
@@ -61,7 +62,7 @@ int cat_file(std::vector<std::string> args) {
         return b.print();
     };
 
-    for (int i = 0; i < args.size() - 1; ++i) {
+    for (int i = 0; i < args.size() - 1; i += 2) {
         auto& event = args[i];
         read_state(event);
         auto& arg = args[i + 1];
@@ -103,7 +104,7 @@ int hash_object(std::vector<std::string> args) {
         return EXIT_FAILURE;
     };
 
-    for (int i = 0; i < args.size() - 1; ++i) {
+    for (int i = 0; i < args.size() - 1; i += 2) {
         auto& event = args[i];
         read_state(event);
         auto& arg = args[i + 1];
@@ -141,7 +142,7 @@ int ls_tree(std::vector<std::string> args) {
         return b.print();
     };
 
-    for (int i = 0; i < args.size() - 1; ++i) {
+    for (int i = 0; i < args.size() - 1; i += 2) {
         auto& event = args[i];
         read_state(event);
         auto& arg = args[i + 1];
@@ -177,13 +178,85 @@ int write_tree(std::vector<std::string> args) {
     return wtree();
 }
 
+int commit_tree(std::vector<std::string> args) {
+    if (args.size() != 3 && args.size() != 5) {
+        return EXIT_FAILURE;
+    }
+
+    enum class CommitState {
+        Parent,
+        Message,
+        Unknown
+    };
+    CommitState state = CommitState::Unknown;
+
+    auto read_state = [&] (std::string_view event) {
+        if (event == "-p") {
+            state = CommitState::Parent;
+        } else if (event == "-m") {
+            state = CommitState::Message;
+        }  else {
+            state = CommitState::Unknown;
+        }
+    };
+
+
+    auto write_commit = [](CommitWriter& cw) {
+        if (auto hash = cw.write_file(); hash.has_value()) {
+            std::cout << *hash << std::endl;
+            return EXIT_SUCCESS;
+        }
+        return EXIT_FAILURE;
+    };
+
+    
+    read_state(args[0]); 
+    if (state != CommitState::Unknown) {
+        return EXIT_FAILURE;
+    }
+    std::string hashtree = args[0];
+
+
+    std::string message;
+    std::string parent;
+    for (int i = 1; i < args.size() - 1; i += 2) {
+        auto& event = args[i];
+        read_state(event);
+        auto& arg = args[i + 1];
+        if (state == CommitState::Message) {
+            message = arg;
+        } else if (state == CommitState::Parent) {
+            parent = arg;
+        } else {
+            std::cerr << "Unknown option\n";
+            return EXIT_FAILURE;
+        }
+    }
+    if (message.empty() || hashtree.empty()) {
+        std::cerr << "Commit message or hash empty\n";
+        std::cerr << message << "    " << hashtree << std::endl;
+        return EXIT_FAILURE;
+    }
+    
+    if (!parent.empty()) {
+        CommitWriter cw {std::move(hashtree), std::move(parent), std::move(message)};
+        return write_commit(cw);
+    } else {
+        CommitWriter cw {std::move(hashtree), std::move(message)};
+        return write_commit(cw);
+    }
+
+}
+
+
 
 static const std::unordered_map<std::string_view, Commands> Cmds {
     {"init", init_cmd},
     {"cat-file", cat_file},
     {"hash-object", hash_object},
     {"ls-tree", ls_tree},
-    {"write-tree", write_tree}
+    {"write-tree", write_tree},
+    {"commit-tree", commit_tree}
 };
 
 
