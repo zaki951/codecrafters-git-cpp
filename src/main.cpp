@@ -7,6 +7,7 @@
 #include "blob.h"
 #include "tree.h"
 #include "commit.h"
+#include "clone.h"
 
 using Commands = std::function<int(std::vector<std::string>)>;
 
@@ -249,6 +250,19 @@ int commit_tree(std::vector<std::string> args) {
 }
 
 
+int git_clone(std::vector<std::string> args) {
+
+    if (args.size() != 1) {
+        std::cerr << "Unexpected argument\n";
+        return EXIT_FAILURE;
+    }
+    if (auto http = GitHttp::build(args[0]); http.has_value()) {
+        
+        return http->clone();
+    }
+    return EXIT_FAILURE;
+}
+
 
 static const std::unordered_map<std::string_view, Commands> Cmds {
     {"init", init_cmd},
@@ -256,7 +270,8 @@ static const std::unordered_map<std::string_view, Commands> Cmds {
     {"hash-object", hash_object},
     {"ls-tree", ls_tree},
     {"write-tree", write_tree},
-    {"commit-tree", commit_tree}
+    {"commit-tree", commit_tree},
+    {"clone", git_clone}
 };
 
 
@@ -265,9 +280,6 @@ int main(int argc, char *argv[])
 {
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
-
-    std::cerr << "Logs from your program will appear here!\n";
-
     
     if (argc < 2) {
         std::cerr << "No command provided.\n";
