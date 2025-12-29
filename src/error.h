@@ -21,6 +21,7 @@ enum class GitObjectError {
     Compression,
     FileOpen,
     InvalidFileMode,
-    FileHexConversionError
+    FileHexConversionError,
+    InvalidFileContent
 };
 

@@ -3,6 +3,7 @@
 #include <exception>
 #include <cstdint>
 #include <cstddef>
+#include <optional>
 #include <zlib.h>
 #include <iostream>
 #include <array>
@@ -12,21 +13,16 @@
 #include "common.h"
 #include "file.h"
 
-class BlobReader : public FileReader {
+class BlobReader  {
 public :
-    BlobReader(std::string_view hash) : file (get_file_from_hash(hash).c_str(), std::ios::binary) {    
+    BlobReader(const std::string& hash) : 
+        file (FileReader::get_file_from_hash(hash).c_str(), std::ios::binary) {    
 
     }
 
     int print() {
         std::vector<char> compressed((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
-        if (auto value = decompress_git_object(compressed); value.has_value()) {
-            if (auto finals = remove_prefix(*value, "blob "); finals.has_value()) {
-                std::cout << *finals;
-                return EXIT_SUCCESS;
-            }
-        }
-        return EXIT_FAILURE;
+        return FileReader::print(compressed, "blob ");
     }
 private:
     std::ifstream file;
@@ -34,8 +30,9 @@ private:
 
 
 
-class BlobWriter : public FileWriter {
+class BlobWriter {
 public :
+    BlobWriter() : file(std::nullopt){};
     BlobWriter(std::string filename) : file(filename) {    
         if (!file) {
             throw FileErr(FileErr::FILE_NOT_FOUND);
@@ -43,10 +40,17 @@ public :
     }
 
     std::expected<std::string, GitObjectError>  write_file() {
-        std::string uncompressed((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-
-        return FileWriter().write_file("blob ", uncompressed);
+        if (file.has_value()) {
+            std::string uncompressed((std::istreambuf_iterator<char>(*file)), std::istreambuf_iterator<char>());
+            return FileWriter().write_file("blob ", uncompressed);
+        } else {
+            return std::unexpected(GitObjectError::InvalidFileContent);
+        }
     }
+    std::expected<std::string, GitObjectError>  write_file_into(const std::string& dir, const std::string& content) {
+        return FileWriter(dir).write_file("blob ", content);
+    }
+
 private:
-    std::ifstream file;
+    std::optional<std::ifstream> file;
 };

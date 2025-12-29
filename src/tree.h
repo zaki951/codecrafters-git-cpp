@@ -124,9 +124,10 @@ struct TreeElement {
     }
 };
 
-class TreeReader : public FileReader {
+class TreeReader {
 public :
-    TreeReader(std::string_view hash) : file (get_file_from_hash(hash).c_str(), std::ios::binary) {    
+    TreeReader(std::string_view hash) : 
+        file (get_file_from_hash(hash).c_str(), std::ios::binary) {    
         if (!file) {
             throw FileErr(FileErr::FILE_NOT_FOUND);
         }
@@ -145,8 +146,8 @@ public :
 
     int print() {
         std::vector<char> compressed((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
-        if (auto value = decompress_git_object(compressed); value.has_value()) {
-            if (auto finals = remove_prefix(*value, "tree "); finals.has_value()) {
+        if (auto value = FileReader::decompress_git_object(compressed); value.has_value()) {
+            if (auto finals = FileReader::remove_prefix(*value, "tree "); finals.has_value()) {
                 if (auto tree = TreeElement::from(*finals); tree.has_value()) {
                     for (auto& el : *tree) {
                         std::println("{}", el.name);
@@ -170,6 +171,15 @@ class TreeWriter {
 public:
     TreeWriter(std::string path) : path(std::move(path)) {
 
+    }
+
+    static std::expected<std::string, GitObjectError>  create_tree_file_from_content(const std::string& dir, const std::string& content) {
+        if (!content.empty()) {
+            return FileWriter(dir).write_file("tree ", content);
+        } else {
+            std::cerr << "content empty" << std::endl;
+            return std::unexpected(GitObjectError::InvalidFileContent);
+        }
     }
 
     bool ignore(const std::filesystem::path& p) {
@@ -221,6 +231,7 @@ public:
         return FileWriter().write_file("tree ", fcontent);
     }
 
+private:
 
     template <typename Writer, typename Path>
     std::expected<TreeElement, GitObjectError> write_into(Writer& b, const Path& p) {
@@ -240,6 +251,5 @@ public:
         }
     }
 
-private:
     std::string path;
 };

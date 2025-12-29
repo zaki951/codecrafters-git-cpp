@@ -15,26 +15,11 @@ using Commands = std::function<int(std::vector<std::string>)>;
 
 
 int init_cmd(std::vector<std::string>) {
-    try {
-        std::filesystem::create_directory(".git");
-        std::filesystem::create_directory(".git/objects");
-        std::filesystem::create_directory(".git/refs");
-
-        std::ofstream headFile(".git/HEAD");
-        if (headFile.is_open()) {
-            headFile << "ref: refs/heads/main\n";
-            headFile.close();
-        } else {
-            std::cerr << "Failed to create .git/HEAD file.\n";
-            return EXIT_FAILURE;
-        }
-
-        std::cout << "Initialized git directory\n";
+    if (init_dir()) {
         return EXIT_SUCCESS;
-    } catch (const std::filesystem::filesystem_error& e) {
-        std::cerr << e.what() << '\n';
-        return EXIT_FAILURE;
     }
+    
+    return EXIT_FAILURE;
 }
 
 
@@ -58,7 +43,7 @@ int cat_file(std::vector<std::string> args) {
     };
 
 
-    auto cat_blobfile = [](std::string_view file) {
+    auto cat_blobfile = [](const std::string& file) {
         BlobReader b(file);
         return b.print();
     };
@@ -252,12 +237,11 @@ int commit_tree(std::vector<std::string> args) {
 
 int git_clone(std::vector<std::string> args) {
 
-    if (args.size() != 1) {
+    if (args.size() != 2) {
         std::cerr << "Unexpected argument\n";
         return EXIT_FAILURE;
     }
-    if (auto http = GitHttp::build(args[0]); http.has_value()) {
-        
+    if (auto http = GitHttp::build(args[0], args[1]); http.has_value()) {
         return http->clone();
     }
     return EXIT_FAILURE;

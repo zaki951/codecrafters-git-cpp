@@ -17,11 +17,10 @@
 
 class FileWriter {
 public:
-    FileWriter()  {
-
+    FileWriter(std::string_view dir = "") : _dir(std::string(dir)) {
     }
 
-    std::expected<std::string, GitObjectError> write_file(const std::string& fileprefix, const std::string& uncompressed) {
+    std::expected<std::string, GitObjectError> write_file(const std::string& fileprefix, std::string_view uncompressed) {
 
         std::string blob_header = fileprefix + std::to_string(uncompressed.size()) + '\0';
 
@@ -36,6 +35,9 @@ public:
         auto s = sha1.get_data();
         auto hash = crypto::Sha1::sha1_to_hex(s);
         auto dir = std::string(GIT_OBJECT_PREFIX) + hash.substr(0, 2);
+        if (!_dir.empty()) {
+            dir = _dir + "/" + dir;
+        }
         mkdir_if_not_exit(dir);
         auto filename = dir + "/"+ hash.substr(2);
         
@@ -75,6 +77,8 @@ public:
             fs::create_directories(path_dir);
         }
     }
+private: 
+    std::string _dir;
 }; 
 
 class FileReader {
@@ -82,7 +86,23 @@ public:
     FileReader() {}
 
 
-    std::expected<std::string_view, GitObjectError> remove_prefix(std::string_view s, std::string_view prefix) {
+    static int print(std::vector<char>& compressed, std::string_view prefix) {
+        DBG("{}", compressed.size());
+        if (auto value = FileReader::decompress_git_object(compressed); value.has_value()) {
+            DBG();
+            if (auto finals = FileReader::remove_prefix(*value, prefix); finals.has_value()) {
+                std::cout << *finals;
+                return EXIT_SUCCESS;
+            }
+        }
+        DBG();
+
+        return EXIT_FAILURE;
+    }
+
+    static std::expected<std::string_view, GitObjectError> remove_prefix(std::string_view s, std::string_view prefix) {
+        if (prefix.size() == 0) return s;
+
         if (s.starts_with(prefix)) {
             int i = prefix.size();
             for (; i < s.size() && std::isdigit(s[i]); ++i) {}
@@ -97,7 +117,7 @@ public:
         return std::unexpected(GitObjectError::Parse);
     }
 
-    std::expected<std::string, GitObjectError> decompress_git_object(std::vector<char>& compressed) {    
+    static std::expected<std::string, GitObjectError> decompress_git_object(std::vector<char>& compressed) {    
         constexpr size_t BUFF_SIZE = 4096;
         z_stream strm {0};
         strm.next_in = reinterpret_cast<Bytef*>(compressed.data());
@@ -125,14 +145,48 @@ public:
         return decompressed;
     }
 
-    static std::string get_file_from_hash(std::string_view hash) {
-        if (hash.size() < 3) {
+    static std::string get_file_from_hash(const std::string& hash, const std::string& dir_prefix = "") {
+        if (hash.size() != 20) {
             return "";
         } else {
-            return std::string(GIT_OBJECT_PREFIX) +
-                std::string(hash.substr(0, 2)) +
+            const std::string base = std::string(GIT_OBJECT_PREFIX) +
+                hash.substr(0, 2) +
                 "/" +
-                std::string(hash.substr(2));
+                hash.substr(2);
+
+            if (!dir_prefix.empty()) {
+                return  dir_prefix +  base;
+            }
+            return base;
+        }
+    }
+
+
+    static std::string hash_to_hex(const std::array<std::byte, 20>& hash) {
+        std::ostringstream oss;
+        oss << std::hex << std::setfill('0');
+
+        for (std::byte b : hash) {
+            oss << std::setw(2) << static_cast<int>(b);
+        }
+
+        return oss.str(); // 40 chars
+    }
+    
+    static std::string get_file_from_binary_hash(const std::array<std::byte, 20>& hash, const std::string& dir_prefix = "") {
+        std::string s_hash = hash_to_hex(hash);
+        if (hash.size() != 20) {
+            return "";
+        } else {
+            const std::string base = std::string(GIT_OBJECT_PREFIX) +
+                s_hash.substr(0, 2) +
+                "/" +
+                s_hash.substr(2);
+
+            if (!dir_prefix.empty()) {
+                return  dir_prefix + "/" + base;
+            }
+            return base;
         }
     }
 };

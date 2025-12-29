@@ -31,8 +31,9 @@ struct CommitMessage {
 
 
 
-class CommitWriter : public FileWriter {
+class CommitWriter {
 public :
+    CommitWriter() = default;
     CommitWriter(std::string treehash, std::string parent, std::string message) :
         treehash(std::move(treehash)),
         parent(std::move(parent)),
@@ -47,8 +48,6 @@ public :
     {    
 
     }
-
-
 
     std::string get_message_content() {
         auto p = parent.has_value() ? *parent : "0000000000000000000000000000000000000000";
@@ -65,12 +64,17 @@ public :
         return std::format("tree {}\n{}", treehash ,content);
     }
 
-
-
-
-
     std::expected<std::string, GitObjectError>  write_file() {
         return FileWriter().write_file("commit ", get_message_content());
+    }
+
+    std::expected<std::string, GitObjectError>  write_file_into(const std::string& dir, const std::string& content) {
+        if (!content.empty()) {
+            return FileWriter(dir).write_file("commit ", content);
+        } else {
+            std::cerr << "content empty" << std::endl;
+            return std::unexpected(GitObjectError::InvalidFileContent);
+        }
     }
 
 private:
