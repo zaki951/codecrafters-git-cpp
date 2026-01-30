@@ -8,6 +8,11 @@
 
 
 
+/**
+ * @brief Ensure iterator has not reached the end (throws on invalid iterator).
+ * @param it Current iterator.
+ * @param end End iterator.
+ */
 inline void throw_if_invalid_it(const std::string::const_iterator& it, const std::string::const_iterator& end) {
     if (it == end) {
         throw std::runtime_error("Invalid Iterator");
@@ -71,12 +76,19 @@ struct Ref {
     std::string name;
 };
 
+/**
+ * @struct PacketFile
+ * @brief Representation of the initial pkt-line header and reference advertisement.
+ */
 struct PacketFile {
     PackFileHeader header;
     PackFileCapabilities capa;
     std::vector<Ref> refs;
 
-
+    /**
+     * @brief Find the symbolic-ref header (symref=) that maps to the advertised ref head.
+     * @return Optional Ref matching the HEAD ref name.
+     */
     std::optional<Ref> get_header() {
         std::string head_ref;
 
@@ -109,6 +121,12 @@ struct PacketFile {
 
 
 
+/**
+ * @brief Parse the initial service line (e.g., "service=git-upload-pack") from the pkt-line stream.
+ * @param it Iterator pointing at the first character of the service token.
+ * @param end End iterator for bounds checking.
+ * @return PackFileHeader on success or std::nullopt on failure.
+ */
 std::optional<PackFileHeader> parse_refname_until(std::string::const_iterator& it, const std::string::const_iterator& end) {
     const std::string service_prefix = "service=";
     int i = 0;
@@ -137,6 +155,12 @@ std::optional<PackFileHeader> parse_refname_until(std::string::const_iterator& i
 }
 
 
+/**
+ * @brief Parse a 4-digit ASCII hex size header used by pkt-line (e.g. "0032").
+ * @param it Iterator pointing at the first hex digit. Will be advanced by 4.
+ * @param end End iterator for bounds checking.
+ * @return Parsed size, or std::nullopt on invalid characters or truncated input.
+ */
 inline std::optional<int> parse_size(std::string::const_iterator& it, const std::string::const_iterator& end) {
     int size = 0;
 
@@ -150,11 +174,17 @@ inline std::optional<int> parse_size(std::string::const_iterator& it, const std:
         else return std::nullopt;
     }
     return size;
-}
+} 
 
 
 
 
+/**
+ * @brief Parse a 40-character hex SHA-1 string from the iterator.
+ * @param it Iterator pointing at first hex digit; advanced by 40 on success.
+ * @param end End iterator for bounds checking.
+ * @return Hex string or std::nullopt on error.
+ */
 inline std::optional<std::string> parse_hash(std::string::const_iterator& it, const std::string::const_iterator& end) {
     std::string s;
 
@@ -169,7 +199,7 @@ inline std::optional<std::string> parse_hash(std::string::const_iterator& it, co
         return std::nullopt;
     }
     return s; 
-}
+} 
 
 
 inline std::optional<std::string> parse_refname_until_nul(std::string::const_iterator& it, const std::string::const_iterator& end) {
@@ -201,6 +231,15 @@ inline std::vector<std::string> parse_capabilities(std::string::const_iterator& 
     return v;
 }
 
+/**
+ * @brief Parse a sequence of reference advertisement packets from a pkt-line stream.
+ *
+ * Each packet contains a size header, a 40-char SHA, a space and a reference name.
+ * Parsing stops at a flush packet (0000).
+ * @param it Iterator pointing at the first packet's size header.
+ * @param end End iterator for bounds checking.
+ * @return Vector of parsed refs or throws runtime_error on malformed input.
+ */
 inline std::vector<Ref> parse_ref(std::string::const_iterator& it, const std::string::const_iterator& end
 ) {
     std::vector<Ref> refs;
@@ -246,7 +285,7 @@ inline std::vector<Ref> parse_ref(std::string::const_iterator& it, const std::st
     }
 
     return refs;
-}
+} 
 
 
 
@@ -261,6 +300,12 @@ inline void throw_if_none(Opt&& opt) {
 }
 
 
+/**
+ * @brief Parse the capability packet that follows the initial packet header in the pkt-line response.
+ * @param it Iterator pointing at the start of the capability packet.
+ * @param end End iterator for bounds checking.
+ * @return PackFileCapabilities on success or std::nullopt on malformed input.
+ */
 std::optional<PackFileCapabilities> parse_packfile_capabilities(std::string::const_iterator& it, const std::string::const_iterator& end) {
     auto size = parse_size(it, end);
     throw_if_none(size);
@@ -294,7 +339,7 @@ std::optional<PackFileCapabilities> parse_packfile_capabilities(std::string::con
         .capabilities = capabilities
     };
     return capa;
-}
+} 
 
 
 std::optional<PacketFile> build_packetfile(const std::string& s) {

@@ -84,6 +84,11 @@ struct TreeElement {
     std::string name;
     std::array<std::byte, 20> sha;
 
+/**
+     * @brief Parse tree content into a list of TreeElement entries.
+     * @param s Raw tree object payload (after header has been removed).
+     * @return Vector of parsed TreeElement or unexpected(EXIT_FAILURE) on parse error.
+     */
     static std::expected<std::vector<TreeElement>, int> from(std::string_view s) {
         std::vector<TreeElement> out;
         std::size_t i = 0;
@@ -124,8 +129,14 @@ struct TreeElement {
     }
 };
 
+/**
+ * @brief Reader for tree objects (lists tree entries).
+ */
 class TreeReader {
 public :
+    /**
+     * @brief Construct a TreeReader from a hex SHA-1.
+     */
     TreeReader(std::string_view hash) : 
         file (get_file_from_hash(hash).c_str(), std::ios::binary) {    
         if (!file) {
@@ -147,7 +158,7 @@ public :
     int print() {
         std::vector<char> compressed((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
         if (auto value = FileReader::decompress_git_object(compressed); value.has_value()) {
-            if (auto finals = FileReader::remove_prefix(*value, "tree "); finals.has_value()) {
+            if (auto finals = FileReader::remove_prefix(*value, TREE_PREFIX); finals.has_value()) {
                 if (auto tree = TreeElement::from(*finals); tree.has_value()) {
                     for (auto& el : *tree) {
                         std::println("{}", el.name);
@@ -167,15 +178,21 @@ private:
 };
 
 
+/**
+ * @brief Writer that builds a tree object for a filesystem directory.
+ */
 class TreeWriter {
 public:
+    /**
+     * @brief Construct a TreeWriter for a given directory path.
+     */
     TreeWriter(std::string path) : path(std::move(path)) {
 
     }
 
     static std::expected<std::string, GitObjectError>  create_tree_file_from_content(const std::string& dir, const std::string& content) {
         if (!content.empty()) {
-            return FileWriter(dir).write_file("tree ", content);
+            return FileWriter(dir).write_file(TREE_PREFIX, content);
         } else {
             std::cerr << "content empty" << std::endl;
             return std::unexpected(GitObjectError::InvalidFileContent);
@@ -228,7 +245,7 @@ public:
     }
 
     std::expected<std::string, GitObjectError> write_dir(const std::string& fcontent) {
-        return FileWriter().write_file("tree ", fcontent);
+        return FileWriter().write_file(TREE_PREFIX, fcontent);
     }
 
 private:

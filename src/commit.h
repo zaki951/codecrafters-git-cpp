@@ -10,6 +10,9 @@ struct Author {
     std::string email;
 };
 
+/**
+ * @brief Commit message payload helper.
+ */
 struct CommitMessage {
     std::string parent_sha;
     Author author;
@@ -17,6 +20,10 @@ struct CommitMessage {
     std::string message;
 
 
+    /**
+     * @brief Serialize CommitMessage to Git commit body format.
+     * @return Formatted commit message body.
+     */
     std::string to_string() const {
         auto content =  std::format("parent {}\nauthor {} {} 0000 +0000\ncommitter {} {} 0000 +0000\n\n{}\n", 
             parent_sha, 
@@ -49,6 +56,10 @@ public :
 
     }
 
+    /**
+     * @brief Build the full commit content with tree and message body.
+     * @return Commit object content to be written as a git commit object.
+     */
     std::string get_message_content() {
         auto p = parent.has_value() ? *parent : "0000000000000000000000000000000000000000";
         // TODO: check parent sie 
@@ -65,12 +76,12 @@ public :
     }
 
     std::expected<std::string, GitObjectError>  write_file() {
-        return FileWriter().write_file("commit ", get_message_content());
+        return FileWriter().write_file(COMMIT_PREFIX, get_message_content());
     }
 
     std::expected<std::string, GitObjectError>  write_file_into(const std::string& dir, const std::string& content) {
         if (!content.empty()) {
-            return FileWriter(dir).write_file("commit ", content);
+            return FileWriter(dir).write_file(COMMIT_PREFIX, content);
         } else {
             std::cerr << "content empty" << std::endl;
             return std::unexpected(GitObjectError::InvalidFileContent);
